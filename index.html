@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="icon" type="image/png" href="icon-192.png?v=2">
 <link rel="manifest" href="manifest.json">
-<meta name="build" content="20261216-231536">
+<meta name="build" content="20261216-231919">
 <title>러너 · 오늘의 한 걸음 (PWA 시안)</title>
 <style>
 :root{--bg:#fff3df;--ink:#4a3f3a;--edge:#4a3f3a;--sub:#a08f80;--peach:#ff9b7a;--mint:#6fcf9f;--paper:#fffaf0;--line:#ecd9bd;--white:#fff;--soft:#f2e3c8;--lock:#e9d8bd;--rare:#fff0a8;--pink:#ffe0d2}
@@ -112,6 +112,9 @@ button{touch-action:manipulation}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 .cal .h{font-size:11px;color:var(--sub);text-align:center}
 .calh{margin-bottom:5px}
+.io{display:flex;justify-content:center;gap:8px;margin-top:14px}
+.io button{border:3px solid var(--edge);background:var(--paper);color:var(--ink);font-size:12px;padding:6px 12px;font-family:inherit;font-weight:700;box-shadow:2px 2px 0 var(--edge)}
+.io button:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--edge)}
 .vp{overflow:hidden;margin:-4px;padding:4px}
 .trk{display:flex;gap:14px;will-change:transform}
 .trk .cal{flex:0 0 100%}
@@ -674,8 +677,10 @@ function drawCal(){
    +'<div class="cal calh">'+'일월화수목금토'.split('').map(x=>'<div class="h">'+x+'</div>').join('')+'</div>'
    +'<div class="vp"><div class="trk" id="trk"><div class="cal">'+A.cells+'</div><div class="cal">'+B.cells+'</div><div class="cal">'+C.cells+'</div></div></div>'
    +'<div class="detail" id="dt">'+(o&&o.note?'한 달 전 오늘 '+ico('m'+o.mood,22)+' “'+esc(o.note)+'”':'날짜를 눌러 그날을 돌아봐요')+'</div>'
+   +'<div class="io"><button id="dio">백업 · 가져오기</button></div>'
    +'<button class="reset" id="rs">샘플 데이터 지우고 처음부터 시작</button>',()=>{
     calMode=true;
+    $('#dio').onclick=dataSheet;
     layoutTrk(0,false);
     $('#pm').onclick=()=>slideTo(-1);
     $('#nm').onclick=()=>slideTo(1);
@@ -685,6 +690,53 @@ function drawCal(){
     });
     $('#rs').onclick=()=>{if(confirm('지금 기록을 모두 지우고 새로 시작할까요?')){S={logs:{},cards:{},draws:{},lastOpen:TODAY,met:{}};save();greet='';closeSheet();render()}};
   });
+}
+
+/* ---------- 백업 · 가져오기 ---------- */
+function dataSheet(){
+  openSheet('<h3>백업 · 가져오기</h3>'
+   +'<div class="sub">내 기록을 복사해 두거나, 다른 곳의 기록을 붙여 넣어요</div>'
+   +'<textarea class="note" id="dj" style="height:130px;font-size:11px;line-height:1.4" placeholder="여기에 붙여 넣기"></textarea>'
+   +'<div class="io" style="margin-top:0"><button id="dcp">내 기록 복사</button><button id="dsh">공유</button><button id="dfl">파일 선택</button></div>'
+   +'<input type="file" id="dfi" accept=".json,application/json,text/plain" hidden>'
+   +'<button class="go" id="dgo" style="width:100%;margin-top:14px">가져오기</button>',()=>{
+    const ta=$('#dj');
+    const dump=()=>JSON.stringify({v:1,logs:S.logs,cards:S.cards,draws:S.draws,met:S.met});
+    $('#dcp').onclick=async()=>{
+      const t=dump();ta.value=t;
+      try{await navigator.clipboard.writeText(t);toast('복사했어요')}catch(e){ta.select();toast('칸 안의 글을 직접 복사해 주세요')}
+    };
+    $('#dsh').onclick=async()=>{const t=dump();try{await navigator.share({text:t})}catch(e){ta.value=t;toast('공유를 쓸 수 없어 칸에 넣었어요')}};
+    $('#dfl').onclick=()=>$('#dfi').click();
+    $('#dfi').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{ta.value=String(r.result||'')};r.readAsText(f)};
+    $('#dgo').onclick=()=>doImport(ta.value);
+  });
+}
+function normImport(txt){
+  let j;try{j=JSON.parse(txt)}catch(e){return null}
+  const logs={};
+  const put=(d,v)=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d)))return;
+    const km=typeof v==='number'?v:+(v&&v.km);
+    if(!(km>0&&km<200))return;
+    const md=v&&v.mood>=1&&v.mood<=5?Math.round(v.mood):3;
+    logs[d]={km:Math.round(km*10)/10,mood:md,note:String((v&&v.note)||'').slice(0,30)};
+  };
+  if(Array.isArray(j))j.forEach(r=>r&&put(r.date,r));
+  else{const src=j&&j.logs?j.logs:j;Object.keys(src||{}).forEach(d=>put(d,src[d]))}
+  return {logs:logs,full:j&&j.logs?j:null};
+}
+function doImport(txt){
+  const r=normImport(txt);
+  const days=r?Object.keys(r.logs).length:0;
+  if(!days){toast('가져올 기록을 찾지 못했어요');return}
+  const km=Object.values(r.logs).reduce((a,b)=>a+b.km,0);
+  const rp=confirm(days+'일, 총 '+fmt(km)+'km를 가져와요.\n\n[확인] 지금 기록(샘플 포함)을 모두 지우고 교체\n[취소] 지금 기록에 합치기');
+  if(rp)S={logs:{},cards:{},draws:{},lastOpen:TODAY,met:{}};
+  Object.keys(r.logs).forEach(d=>{const o=S.logs[d];S.logs[d]=o?{km:r.logs[d].km,mood:o.mood,note:o.note}:r.logs[d]});
+  if(r.full)['cards','draws','met'].forEach(k=>{if(r.full[k]&&typeof r.full[k]==='object')S[k]=Object.assign({},S[k],r.full[k])});
+  const tot=total();CP.forEach(c=>{if(c.item&&c.km<=tot&&!S.cards[c.item])S.cards[c.item]=TODAY});
+  delete S.seeded;save();closeSheet();render();toast(days+'일을 가져왔어요');
 }
 
 /* ---------- 테마 ---------- */
