@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="icon" type="image/png" href="icon-192.png?v=2">
 <link rel="manifest" href="manifest.json">
-<meta name="build" content="20261216-222306">
+<meta name="build" content="20261216-230513">
 <title>러너 · 오늘의 한 걸음 (PWA 시안)</title>
 <style>
 :root{--bg:#fff3df;--ink:#4a3f3a;--edge:#4a3f3a;--sub:#a08f80;--peach:#ff9b7a;--mint:#6fcf9f;--paper:#fffaf0;--line:#ecd9bd;--white:#fff;--soft:#f2e3c8;--lock:#e9d8bd;--rare:#fff0a8;--pink:#ffe0d2}
@@ -111,6 +111,9 @@ button{touch-action:manipulation}
 .sub{text-align:center;color:var(--sub);font-size:12px;margin:-4px 0 12px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 .cal .h{font-size:11px;color:var(--sub);text-align:center}
+.cal.sll{animation:slL .22s ease-out}.cal.slr{animation:slR .22s ease-out}
+@keyframes slL{from{transform:translateX(28px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes slR{from{transform:translateX(-28px);opacity:.3}to{transform:none;opacity:1}}
 .cal button{aspect-ratio:1;border:2px solid var(--edge);background:var(--paper);position:relative;padding:0;font-family:inherit;color:var(--ink);display:flex;align-items:center;justify-content:center}
 .cal button.empty{background:transparent;border-color:transparent}
 .cal button.no{background:var(--soft);border-color:#d9c6a4}
@@ -574,8 +577,8 @@ $('#dcard').addEventListener('click',()=>{
 
 /* ---------- 시트/모달/토스트 ---------- */
 const sheet=$('#sheet'),dim=$('#dim');
-function openSheet(html,bind){sheet.innerHTML='<div class="grab"></div>'+html;document.body.classList.add('ov');sheet.classList.add('on');dim.classList.add('on');if(bind)bind()}
-function closeSheet(){sheet.classList.remove('on');dim.classList.remove('on');if(!$('#modal').classList.contains('on'))document.body.classList.remove('ov')}
+function openSheet(html,bind){calMode=false;sheet.innerHTML='<div class="grab"></div>'+html;document.body.classList.add('ov');sheet.classList.add('on');dim.classList.add('on');if(bind)bind()}
+function closeSheet(){calMode=false;sheet.classList.remove('on');dim.classList.remove('on');if(!$('#modal').classList.contains('on'))document.body.classList.remove('ov')}
 dim.addEventListener('click',closeSheet);
 let tt=null;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2000)}
@@ -635,7 +638,7 @@ $('#tdex').addEventListener('click',()=>{
 });
 
 /* ---------- 기록(달력) ---------- */
-let vm=null;
+let vm=null,calMode=false,calAnim='';
 $('#tlog').addEventListener('click',()=>{const n=new Date();vm=new Date(n.getFullYear(),n.getMonth(),1);drawCal()});
 function drawCal(){
   const y=vm.getFullYear(),m=vm.getMonth(),dmax=new Date(y,m+1,0).getDate(),lead=vm.getDay();
@@ -650,11 +653,12 @@ function drawCal(){
   const old=ds(addDays(parse(TODAY),-30)),o=S.logs[old];
   openSheet('<div class="mnav"><button id="pm">‹</button><b>'+y+'년 '+(m+1)+'월</b><button id="nm">›</button></div>'
    +'<div class="sub">'+cnt+'일 · '+fmt(sum)+'km</div>'
-   +'<div class="cal">'+'일월화수목금토'.split('').map(x=>'<div class="h">'+x+'</div>').join('')+cells+'</div>'
+   +'<div class="cal'+(calAnim?' sl'+calAnim:'')+'">'+'일월화수목금토'.split('').map(x=>'<div class="h">'+x+'</div>').join('')+cells+'</div>'
    +'<div class="detail" id="dt">'+(o&&o.note?'한 달 전 오늘 '+ico('m'+o.mood,22)+' “'+esc(o.note)+'”':'날짜를 눌러 그날을 돌아봐요')+'</div>'
    +'<button class="reset" id="rs">샘플 데이터 지우고 처음부터 시작</button>',()=>{
-    $('#pm').onclick=()=>{vm=new Date(y,m-1,1);drawCal()};
-    $('#nm').onclick=()=>{vm=new Date(y,m+1,1);drawCal()};
+    calMode=true;calAnim='';
+    $('#pm').onclick=()=>{calAnim='r';vm=new Date(y,m-1,1);drawCal()};
+    $('#nm').onclick=()=>{calAnim='l';vm=new Date(y,m+1,1);drawCal()};
     document.querySelectorAll('.cal button[data-d]').forEach(b=>b.onclick=()=>{
       const l=S.logs[b.dataset.d],p=b.dataset.d.split('-');
       $('#dt').innerHTML=(+p[1])+'월 '+(+p[2])+'일 · '+(l?fmt(l.km)+'km '+ico('m'+l.mood,22)+(l.note?' “'+esc(l.note)+'”':''):'쉬어간 날');
@@ -706,6 +710,24 @@ $('#tt').addEventListener('click',()=>{theme=theme==='dark'?'light':'dark';try{l
   }
   sheet.addEventListener('touchend',end);
   sheet.addEventListener('touchcancel',end);
+})();
+
+/* ---------- 달력 좌우 스와이프로 달 넘기기 ---------- */
+(function(){
+  let sx=0,sy=0,st=0,ok=false;
+  sheet.addEventListener('touchstart',e=>{
+    ok=calMode&&e.touches.length===1;
+    if(ok){sx=e.touches[0].clientX;sy=e.touches[0].clientY;st=Date.now()}
+  },{passive:true});
+  sheet.addEventListener('touchend',e=>{
+    if(!ok||!calMode)return;
+    ok=false;
+    const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+    if(Date.now()-st>800||Math.abs(dx)<48||Math.abs(dx)<Math.abs(dy)*1.5)return;
+    calAnim=dx<0?'l':'r';
+    vm=new Date(vm.getFullYear(),vm.getMonth()+(dx<0?1:-1),1);
+    drawCal();
+  });
 })();
 
 /* ---------- 시작 ---------- */
