@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="icon" type="image/png" href="icon-192.png?v=2">
 <link rel="manifest" href="manifest.json">
-<meta name="build" content="20261216-231919">
+<meta name="build" content="20261216-232123">
 <title>러너 · 오늘의 한 걸음 (PWA 시안)</title>
 <style>
 :root{--bg:#fff3df;--ink:#4a3f3a;--edge:#4a3f3a;--sub:#a08f80;--peach:#ff9b7a;--mint:#6fcf9f;--paper:#fffaf0;--line:#ecd9bd;--white:#fff;--soft:#f2e3c8;--lock:#e9d8bd;--rare:#fff0a8;--pink:#ffe0d2}
@@ -698,7 +698,7 @@ function dataSheet(){
    +'<div class="sub">내 기록을 복사해 두거나, 다른 곳의 기록을 붙여 넣어요</div>'
    +'<textarea class="note" id="dj" style="height:130px;font-size:11px;line-height:1.4" placeholder="여기에 붙여 넣기"></textarea>'
    +'<div class="io" style="margin-top:0"><button id="dcp">내 기록 복사</button><button id="dsh">공유</button><button id="dfl">파일 선택</button></div>'
-   +'<input type="file" id="dfi" accept=".json,application/json,text/plain" hidden>'
+   +'<input type="file" id="dfi" accept=".gpx,.json,application/json,text/plain,application/gpx+xml" multiple hidden>'
    +'<button class="go" id="dgo" style="width:100%;margin-top:14px">가져오기</button>',()=>{
     const ta=$('#dj');
     const dump=()=>JSON.stringify({v:1,logs:S.logs,cards:S.cards,draws:S.draws,met:S.met});
@@ -708,9 +708,44 @@ function dataSheet(){
     };
     $('#dsh').onclick=async()=>{const t=dump();try{await navigator.share({text:t})}catch(e){ta.value=t;toast('공유를 쓸 수 없어 칸에 넣었어요')}};
     $('#dfl').onclick=()=>$('#dfi').click();
-    $('#dfi').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{ta.value=String(r.result||'')};r.readAsText(f)};
+    $('#dfi').onchange=async e=>{
+      const fs=[...e.target.files];if(!fs.length)return;
+      if(fs.every(f=>/\.gpx$/i.test(f.name))){
+        const logs={};let ok=0,bad=0;
+        for(const f of fs){
+          const g=gpxDay(await f.text());
+          if(!g){bad++;continue}
+          ok++;logs[g.d]=Math.round(((logs[g.d]||0)+g.km)*100)/100;
+        }
+        const out={};Object.keys(logs).sort().forEach(d=>{out[d]={km:logs[d]}});
+        ta.value=JSON.stringify(out);
+        toast(ok+'개 읽음'+(bad?', '+bad+'개 실패':'')+' · 아래 가져오기를 눌러요');
+      }else ta.value=await fs[0].text();
+    };
     $('#dgo').onclick=()=>doImport(ta.value);
   });
+}
+function gpxDay(txt){
+  try{
+    const x=new DOMParser().parseFromString(txt,'application/xml');
+    if(x.querySelector('parsererror'))return null;
+    const pts=[...x.getElementsByTagName('trkpt')];
+    if(pts.length<2)return null;
+    const R=6371,rad=v=>v*Math.PI/180;let km=0,pl=null,pt=null,t0=null;
+    for(const e of pts){
+      const la=+e.getAttribute('lat'),lo=+e.getAttribute('lon');
+      const te=e.getElementsByTagName('time')[0];
+      if(!t0&&te)t0=te.textContent.trim();
+      if(pl){
+        const a=Math.sin(rad(la-pl)/2)**2+Math.cos(rad(pl))*Math.cos(rad(la))*Math.sin(rad(lo-pt)/2)**2;
+        km+=2*R*Math.asin(Math.sqrt(a));
+      }
+      pl=la;pt=lo;
+    }
+    if(!t0){const m=x.getElementsByTagName('time')[0];t0=m&&m.textContent.trim()}
+    const tm=t0&&Date.parse(t0);if(!tm)return null;
+    return {d:new Date(tm+9*3600*1000).toISOString().slice(0,10),km:km};
+  }catch(e){return null}
 }
 function normImport(txt){
   let j;try{j=JSON.parse(txt)}catch(e){return null}
