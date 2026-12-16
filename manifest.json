@@ -1,0 +1,14 @@
+{
+  "name": "러너 · 오늘의 한 걸음",
+  "short_name": "러너",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff3df",
+  "theme_color": "#fff3df",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
